@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Same palette as the mobile app (physioclinic/src/theme/colors.js). */
+@theme {
+  --color-primary: #0e9f9a;
+  --color-primary-dark: #0a7c78;
+  --color-primary-light: #d7f2ef;
+  --color-secondary: #e6f7f2;
+  --color-accent: #2f80ed;
+
+  --color-background: #f7f9fb;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f1f5f8;
+  --color-border: #e3e9ef;
+
+  --color-ink: #14233a;
+  --color-ink-secondary: #4a5b70;
+  --color-ink-muted: #8494a7;
+
+  --color-success: #22a06b;
+  --color-success-light: #e3f6ec;
+  --color-warning: #e8a317;
+  --color-warning-light: #fdf4df;
+  --color-danger: #e5484d;
+  --color-danger-light: #fdecec;
+  --color-info: #2f80ed;
+  --color-info-light: #e6f0fd;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --shadow-card: 0 1px 2px rgb(16 32 48 / 0.04), 0 4px 12px rgb(16 32 48 / 0.06);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-ink antialiased;
+    font-family: var(--font-sans);
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
