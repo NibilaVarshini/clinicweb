@@ -38,6 +38,8 @@ export function fromApi(row) {
       frequency: i.frequency || '',
       duration: i.duration || '',
       instructions: i.instructions || '',
+      // Current catalogue price (null when the medicine has none or is not in the catalogue).
+      unitPrice: i.unit_price === null || i.unit_price === undefined ? null : Number(i.unit_price),
     })),
     patient,
     doctor,
@@ -107,6 +109,12 @@ const prescriptionService = {
 
   async listByDoctor(doctorId) {
     return prescriptionService.list({ doctor_id: doctorId });
+  },
+
+  /** The prescription written for one appointment's consultation, or null. */
+  async getByAppointment(appointmentId) {
+    const list = await prescriptionService.list({ appointment_id: appointmentId, limit: 1 });
+    return list[0] || null;
   },
 
   async get(id) {

@@ -39,6 +39,18 @@ import paths from '../../routes/paths';
 /** Statuses a patient may still cancel (the server also enforces a cut-off before the start time). */
 const PATIENT_CANCELLABLE = [APPOINTMENT_STATUS.PENDING, APPOINTMENT_STATUS.CONFIRMED];
 
+/** Visits the front desk can no longer bill. */
+const NOT_BILLABLE = [APPOINTMENT_STATUS.CANCELLED, APPOINTMENT_STATUS.NO_SHOW];
+
+/** Collect page for this visit: consultation fee + the visit's prescribed medicines. */
+const visitCollectUrl = appointment =>
+  `${paths.paymentCollect}?${new URLSearchParams({
+    patientId: appointment.patientId,
+    visitType: 'old',
+    doctorId: appointment.doctorId,
+    appointmentId: appointment.id,
+  })}`;
+
 /** Appointment statuses the server accepts a consultation for. */
 const CONSULTABLE = [APPOINTMENT_STATUS.WAITING, APPOINTMENT_STATUS.IN_CONSULTATION, APPOINTMENT_STATUS.COMPLETED];
 const AWAITING_CHECK_IN = [APPOINTMENT_STATUS.PENDING, APPOINTMENT_STATUS.CONFIRMED];
@@ -178,6 +190,7 @@ export default function AppointmentDetailPage() {
   const canConfirm = (isStaff || isOwnDoctor) && appointment.status === APPOINTMENT_STATUS.PENDING;
   const canNoShow = (isStaff || isOwnDoctor) && awaitingCheckIn && hasStarted(appointment);
   const showFrontDesk = canCheckIn || canConfirm || canNoShow || (isStaff && awaitingCheckIn);
+  const canBill = isStaff && !!appointment.patientId && !NOT_BILLABLE.includes(appointment.status);
 
   const runStatus = async (key, action, message) => {
     if (statusBusy) return;
@@ -300,6 +313,17 @@ export default function AppointmentDetailPage() {
                     />
                   ) : null}
                 </div>
+              </Card>
+            </Section>
+          ) : null}
+
+          {canBill ? (
+            <Section title="Billing">
+              <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-ink-secondary">
+                  Bill the consultation fee and the medicines prescribed at this visit. Prices come from the catalogue and can be changed.
+                </p>
+                <Button title="Collect payment" icon={IndianRupee} className="shrink-0" onClick={() => navigate(visitCollectUrl(appointment))} />
               </Card>
             </Section>
           ) : null}

@@ -74,18 +74,43 @@ export function billToHtml(payment, clinic = {}) {
     ['Age / gender', ageGender || '—'],
     ['Doctor', payment.doctorName || '—'],
     ['Visit type', payment.visitType === 'new' ? 'New patient' : payment.visitType === 'treatment' ? 'Treatment payment' : 'Existing patient'],
-    ['Charge', payment.chargeType || 'Fee'],
-    [payment.chargeType || 'Fee', rupees(payment.fee)],
-    [`CGST (${pct(payment.cgstRate)})`, rupees(payment.cgst)],
-    [`SGST (${pct(payment.sgstRate)})`, rupees(payment.sgst)],
-    [`GST (${pct(payment.gstRate)})`, rupees(payment.gst)],
-    ['Total amount', rupees(payment.total)],
+  ];
+  const items = payment.items || [];
+  const amountRows = items.length
+    ? [
+        ['Subtotal', rupees(payment.fee)],
+        [`CGST (${pct(payment.cgstRate)}, excl. medicines)`, rupees(payment.cgst)],
+        [`SGST (${pct(payment.sgstRate)}, excl. medicines)`, rupees(payment.sgst)],
+        ['Total amount', rupees(payment.total)],
+      ]
+    : [
+        ['Charge', payment.chargeType || 'Fee'],
+        [payment.chargeType || 'Fee', rupees(payment.fee)],
+        [`CGST (${pct(payment.cgstRate)})`, rupees(payment.cgst)],
+        [`SGST (${pct(payment.sgstRate)})`, rupees(payment.sgst)],
+        [`GST (${pct(payment.gstRate)})`, rupees(payment.gst)],
+        ['Total amount', rupees(payment.total)],
+      ];
+  const paymentRows = [
     ['Payment method', modeLabel(payment.mode)],
     ...(payment.mode === 'UPI' ? [['UPI mobile', payment.upiMobile || payment.ref || '—']] : []),
     ['Status', payment.status || 'Paid'],
   ];
 
-  const body = rows.map(([label, value]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`).join('');
+  const pairs = list => list.map(([label, value]) => `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(value)}</td></tr>`).join('');
+  const itemTable = items.length
+    ? `<table class="items">
+      <thead><tr><th>#</th><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+      <tbody>${items
+        .map(
+          (it, i) =>
+            `<tr><td>${i + 1}</td><td>${escapeHtml(it.description)}${it.gstApplicable ? ' <span class="tag">GST</span>' : ''}</td>` +
+            `<td class="num">${escapeHtml(it.qty)}</td><td class="num">${escapeHtml(rupees(it.unitPrice))}</td>` +
+            `<td class="num">${escapeHtml(rupees(it.amount))}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table>`
+    : '';
 
   return `<!DOCTYPE html>
 <html>
@@ -100,6 +125,11 @@ export function billToHtml(payment, clinic = {}) {
       table { width: 100%; border-collapse: collapse; }
       td { border: 1px solid #E3E9EF; padding: 8px 10px; font-size: 14px; }
       td:first-child { width: 42%; color: #4A5B70; }
+      table + table { margin-top: 12px; }
+      .items th { text-align: left; font-size: 13px; color: #4A5B70; border: 1px solid #E3E9EF; padding: 6px 10px; background: #F5F8FA; }
+      .items td:first-child { width: 6%; }
+      .items .num { text-align: right; white-space: nowrap; }
+      .tag { font-size: 10px; color: #0A7C78; border: 1px solid #0A7C78; border-radius: 4px; padding: 0 3px; }
       .paid { color: #22A06B; font-weight: 700; }
       .footer { margin-top: 20px; text-align: center; color: #8494A7; font-size: 12px; }
     </style>
@@ -111,7 +141,10 @@ export function billToHtml(payment, clinic = {}) {
     ${header.gstin ? `<p class="muted">GSTIN ${escapeHtml(header.gstin)}</p>` : ''}
     ${header.registration ? `<p class="muted">Reg ${escapeHtml(header.registration)}</p>` : ''}
     <h2>Tax invoice / receipt <span class="paid">${escapeHtml(payment.status || 'Paid')}</span></h2>
-    <table>${body}</table>
+    <table>${pairs(rows)}</table>
+    ${itemTable}
+    <table>${pairs(amountRows)}</table>
+    <table>${pairs(paymentRows)}</table>
     <p class="footer">${escapeHtml(header.footerNote)}</p>
   </body>
 </html>`;

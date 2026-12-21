@@ -44,6 +44,7 @@ export const NAV = {
         item('Refunds', paths.admin.refunds, Undo2),
         item('Cash closing', paths.admin.cashClose, Landmark),
         item('Reports', paths.admin.reports, ClipboardList),
+        item('Medicine prices', paths.admin.medicines, Pill),
       ],
     },
     {

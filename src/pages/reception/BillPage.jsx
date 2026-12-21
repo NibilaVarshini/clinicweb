@@ -157,18 +157,62 @@ export default function BillPage() {
           ]}
         />
 
-        <RecordTable
-          className="mt-4"
-          columns={FIELD_COLUMNS}
-          rows={[
-            { id: 'charge', field: 'Charge', record: payment.chargeType },
-            { id: 'fee', field: payment.chargeType || 'Fee', record: rupees(payment.fee) },
-            { id: 'cgst', field: `CGST (${rate(payment.cgstRate)})`, record: rupees(payment.cgst) },
-            { id: 'sgst', field: `SGST (${rate(payment.sgstRate)})`, record: rupees(payment.sgst) },
-            { id: 'gst', field: `GST (${rate(payment.gstRate)})`, record: rupees(payment.gst) },
-            { id: 'total', field: 'Total amount', record: rupees(payment.total) },
-          ]}
-        />
+        {payment.items?.length ? (
+          <>
+            <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+              <table className="w-full text-sm">
+                <thead className="bg-surface-alt text-left text-xs text-ink-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">#</th>
+                    <th className="px-3 py-2 font-medium">Description</th>
+                    <th className="px-3 py-2 text-right font-medium">Qty</th>
+                    <th className="px-3 py-2 text-right font-medium">Rate</th>
+                    <th className="px-3 py-2 text-right font-medium">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payment.items.map((item, i) => (
+                    <tr key={item.id} className="border-t border-border">
+                      <td className="px-3 py-2 text-ink-muted">{i + 1}</td>
+                      <td className="px-3 py-2">
+                        {item.description}
+                        {item.gstApplicable ? (
+                          <span className="ml-2 rounded border border-primary px-1 text-[10px] font-semibold text-primary">GST</span>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2 text-right">{item.qty}</td>
+                      <td className="px-3 py-2 text-right">{rupees(item.unitPrice)}</td>
+                      <td className="px-3 py-2 text-right font-medium">{rupees(item.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <RecordTable
+              className="mt-4"
+              columns={FIELD_COLUMNS}
+              rows={[
+                { id: 'subtotal', field: 'Subtotal', record: rupees(payment.fee) },
+                { id: 'cgst', field: `CGST (${rate(payment.cgstRate)}, excl. medicines)`, record: rupees(payment.cgst) },
+                { id: 'sgst', field: `SGST (${rate(payment.sgstRate)}, excl. medicines)`, record: rupees(payment.sgst) },
+                { id: 'total', field: 'Total amount', record: rupees(payment.total) },
+              ]}
+            />
+          </>
+        ) : (
+          <RecordTable
+            className="mt-4"
+            columns={FIELD_COLUMNS}
+            rows={[
+              { id: 'charge', field: 'Charge', record: payment.chargeType },
+              { id: 'fee', field: payment.chargeType || 'Fee', record: rupees(payment.fee) },
+              { id: 'cgst', field: `CGST (${rate(payment.cgstRate)})`, record: rupees(payment.cgst) },
+              { id: 'sgst', field: `SGST (${rate(payment.sgstRate)})`, record: rupees(payment.sgst) },
+              { id: 'gst', field: `GST (${rate(payment.gstRate)})`, record: rupees(payment.gst) },
+              { id: 'total', field: 'Total amount', record: rupees(payment.total) },
+            ]}
+          />
+        )}
 
         <RecordTable
           className="mt-4"

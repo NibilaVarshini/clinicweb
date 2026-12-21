@@ -49,6 +49,7 @@ const AdminExpensesPage = page(() => import('../pages/admin/AdminExpensesPage'))
 const AdminEmployeesPage = page(() => import('../pages/admin/AdminEmployeesPage'));
 const AdminEmployeeDetailPage = page(() => import('../pages/admin/AdminEmployeeDetailPage'));
 const AdminNursesPage = page(() => import('../pages/admin/AdminNursesPage'));
+const AdminMedicinesPage = page(() => import('../pages/admin/AdminMedicinesPage'));
 
 /** Wraps a page in the access rule for its pattern (see routes/access.js). */
 const guard = (pattern, element) => {
@@ -130,6 +131,7 @@ const router = createBrowserRouter([
               { path: 'employees', element: <AdminEmployeesPage /> },
               { path: 'employees/:id', element: <AdminEmployeeDetailPage /> },
               { path: 'nurses', element: <AdminNursesPage /> },
+              { path: 'medicines', element: <AdminMedicinesPage /> },
             ],
           },
           { path: '*', element: <NotFound /> },

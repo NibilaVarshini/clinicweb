@@ -64,6 +64,7 @@ export const paths = {
     employees: '/admin/employees',
     employee: id => `/admin/employees/${id}`,
     nurses: '/admin/nurses',
+    medicines: '/admin/medicines',
   },
 };
 

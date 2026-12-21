@@ -1,6 +1,8 @@
 // Front-desk payments and bills (GET/POST /payments). The server assigns the
 // bill number, computes GST from the clinic settings and, for a treatment
 // payment, marks the payment request paid in the same transaction.
+// A bill can be itemised (consultation + medicines); GST is charged on every
+// line except medicines.
 import apiClient from './apiClient';
 import { unwrap } from './createCrudService';
 import { copyText } from './printService';
@@ -43,6 +45,22 @@ export const printFromApi = row => ({
   printedBy: row.printed_by_name || '',
 });
 
+/** Line kinds that carry no GST (must match the server's NO_GST_ITEM_TYPES). */
+export const NO_GST_ITEM_TYPES = ['medicine'];
+
+/** API bill line -> camelCase. */
+export const itemFromApi = row => ({
+  id: String(row.item_id ?? row.line_no),
+  lineNo: row.line_no,
+  type: row.item_type,
+  description: row.description || '',
+  medicineId: row.medicine_id != null ? String(row.medicine_id) : null,
+  qty: Number(row.quantity || 0),
+  unitPrice: Number(row.unit_price || 0),
+  amount: Number(row.amount || 0),
+  gstApplicable: !!row.gst_applicable,
+});
+
 /** API payment -> the shape the bill and payment pages use. */
 export function paymentFromApi(row) {
   const details = row.patient_details || {};
@@ -77,6 +95,8 @@ export function paymentFromApi(row) {
     upiMobile: row.upi_mobile || '',
     note: row.note || '',
     chargeId: row.charge_id ? String(row.charge_id) : null,
+    appointmentId: row.appointment_id ? String(row.appointment_id) : null,
+    items: (row.items || []).map(itemFromApi),
     source: row.source,
     clinicSnapshot: templateFromApi(row.clinic_snapshot),
     collectedOn: row.collected_on,
@@ -95,30 +115,65 @@ export const apiMode = mode => (mode === 'COD' || mode === 'Cash' ? 'Cash' : 'UP
 /** How a mode reads at the front desk. */
 export const modeLabel = mode => (mode === 'Cash' ? 'COD' : mode || '—');
 
+export const itemTypeOf = visitType => (visitType === 'new' ? 'registration' : visitType === 'treatment' ? 'treatment' : 'consultation');
+
+export const fallbackChargeType = visitType =>
+  visitType === 'new' ? 'Registration fee' : visitType === 'treatment' ? 'Treatment fee' : 'Consultation fee';
+
 /**
  * On-screen bill preview before collecting. The server recomputes the same
  * numbers when the payment is saved. `gstRate` comes from the print template.
+ *
+ * With `items` ([{ type, description, medicineId?, qty, unitPrice }]) the bill
+ * is itemised and GST is charged only on non-medicine lines. Without them the
+ * bill is one line of `fee` (registration, consultation or treatment).
  */
-export function buildBill({ visitType, fee, chargeType, gstRate = CLINIC.gstRate }) {
-  const base = money(fee);
-  const gst = money(base * gstRate);
+export function buildBill({ visitType, fee, chargeType, gstRate = CLINIC.gstRate, items }) {
+  const itemised = Array.isArray(items);
+  const sourceLines = itemised
+    ? items
+    : [{ type: itemTypeOf(visitType), description: chargeType || fallbackChargeType(visitType), qty: 1, unitPrice: fee }];
+  const lines = sourceLines.map(line => {
+    const qty = Number(line.qty) || 0;
+    const unitPrice = money(line.unitPrice);
+    return {
+      ...line,
+      qty,
+      unitPrice,
+      amount: money(qty * unitPrice),
+      gstApplicable: !NO_GST_ITEM_TYPES.includes(line.type),
+    };
+  });
+  const subtotal = money(lines.reduce((sum, l) => sum + l.amount, 0));
+  const taxable = money(lines.filter(l => l.gstApplicable).reduce((sum, l) => sum + l.amount, 0));
+  const medicinesTotal = money(lines.filter(l => l.type === 'medicine').reduce((sum, l) => sum + l.amount, 0));
+  const gst = money(taxable * gstRate);
   const cgst = money(gst / 2);
   const sgst = money(gst - cgst);
-  const fallbackCharge =
-    visitType === 'new' ? 'Registration fee' : visitType === 'treatment' ? 'Treatment fee' : 'Consultation fee';
   return {
     visitType,
-    chargeType: chargeType || fallbackCharge,
-    fee: base,
+    chargeType: chargeType || lines.find(l => l.type !== 'medicine')?.description || fallbackChargeType(visitType),
+    items: itemised ? lines : undefined,
+    fee: subtotal,
+    taxable,
+    medicinesTotal,
     gstRate,
     cgstRate: gstRate / 2,
     sgstRate: gstRate / 2,
     cgst,
     sgst,
     gst,
-    total: money(base + gst),
+    total: money(subtotal + gst),
   };
 }
+
+/** Bill line -> API item. A catalogue medicine is sent by id (the server takes its name). */
+const itemToApi = line => {
+  const item = { item_type: line.type, quantity: Number(line.qty), unit_price: money(line.unitPrice) };
+  if (line.medicineId) item.medicine_id = Number(line.medicineId);
+  else item.description = String(line.description || '').trim();
+  return item;
+};
 
 export function billNumber(payment) {
   return payment?.billNo || '—';
@@ -142,17 +197,20 @@ export async function getPayment(id) {
 
 /**
  * Records a front-desk payment. `entry` is what the collect page builds:
- * patientId, visitType, doctorId, chargeId, mode, upiMobile, chargeType, fee,
- * patientGender / patientAge / patientAddress.
+ * patientId, visitType, doctorId, chargeId, appointmentId, mode, upiMobile,
+ * chargeType, fee or items, patientGender / patientAge / patientAddress.
  */
 export async function recordPayment(entry) {
+  const itemised = !entry.chargeId && Array.isArray(entry.items) && entry.items.length > 0;
   const body = {
     patient_id: entry.patientId ? Number(entry.patientId) : undefined,
+    appointment_id: entry.appointmentId ? Number(entry.appointmentId) : undefined,
     patient_name: entry.patientId ? undefined : entry.patientName,
     doctor_id: entry.doctorId ? Number(entry.doctorId) : null,
     visit_type: entry.visitType || 'other',
-    charge_type: entry.chargeType || null,
-    fee: entry.chargeId ? undefined : money(entry.fee),
+    charge_type: itemised ? null : entry.chargeType || null,
+    fee: entry.chargeId || itemised ? undefined : money(entry.fee),
+    items: itemised ? entry.items.map(itemToApi) : undefined,
     apply_gst: entry.applyGst,
     mode: apiMode(entry.mode),
     reference: blank(entry.ref) && entry.ref !== 'COD' ? entry.ref : null,
@@ -191,10 +249,21 @@ export function billToText(payment, clinic = {}) {
     payment.doctorName ? `Doctor: ${payment.doctorName}` : null,
     `Visit: ${payment.visitType === 'new' ? 'New patient' : payment.visitType === 'treatment' ? 'Treatment payment' : 'Existing patient'}`,
     '',
-    `${payment.chargeType || 'Fee'}: ${rupees(payment.fee)}`,
-    `CGST: ${rupees(payment.cgst)}`,
-    `SGST: ${rupees(payment.sgst)}`,
-    `GST: ${rupees(payment.gst)}`,
+    ...(payment.items?.length
+      ? [
+          ...payment.items.map(
+            (it, i) => `${i + 1}. ${it.description}${it.qty !== 1 ? ` × ${it.qty} @ ${rupees(it.unitPrice)}` : ''}: ${rupees(it.amount)}`,
+          ),
+          `Subtotal: ${rupees(payment.fee)}`,
+          `CGST (excl. medicines): ${rupees(payment.cgst)}`,
+          `SGST (excl. medicines): ${rupees(payment.sgst)}`,
+        ]
+      : [
+          `${payment.chargeType || 'Fee'}: ${rupees(payment.fee)}`,
+          `CGST: ${rupees(payment.cgst)}`,
+          `SGST: ${rupees(payment.sgst)}`,
+          `GST: ${rupees(payment.gst)}`,
+        ]),
     `Total: ${rupees(payment.total)}`,
     '',
     `Payment method: ${modeLabel(payment.mode)}`,
