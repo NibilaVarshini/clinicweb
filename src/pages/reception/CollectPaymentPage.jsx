@@ -218,6 +218,12 @@ export default function CollectPaymentPage() {
         upiMobile: mode === 'UPI' ? upiMobile.trim() : '',
         ...bill,
       });
+      if (!saved?.id || saved.id === 'undefined') {
+        // Saved on the server, but the response did not say which payment it is.
+        toast.error('Payment saved, but the bill could not be opened. Find it under Payments.');
+        navigate(paths.payments, { replace: true });
+        return;
+      }
       toast.success(`Payment collected · ${rupees(saved.total)} · ${saved.billNo}`);
       navigate(paths.paymentBill(saved.id), { replace: true });
     } catch (e) {
