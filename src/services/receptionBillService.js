@@ -1,7 +1,7 @@
 // Reception bills: every payment is a bill, and each printed copy is logged
 // on the server (POST /payments/:id/prints), so reprints are counted for all.
 import apiClient from './apiClient';
-import { unwrap } from './createCrudService';
+import { unwrapRecord } from './createCrudService';
 import { CLINIC } from '../config/config';
 import { billNumber, getPayment, listPayments, modeLabel, printFromApi } from './receptionistPaymentService';
 import { rupees } from '../utils/format';
@@ -55,7 +55,7 @@ export async function getReceptionBill(id) {
 
 /** Logs a printed copy. Copy 2 onwards is a reprint unless `reprint` says otherwise. */
 export async function recordBillPrint({ paymentId, reprint }) {
-  const data = unwrap(await apiClient.post(`/payments/${paymentId}/prints`, reprint == null ? {} : { reprint: !!reprint }));
+  const data = unwrapRecord(await apiClient.post(`/payments/${paymentId}/prints`, reprint == null ? {} : { reprint: !!reprint }));
   return { print: printFromApi(data.print), prints: (data.prints || []).map(printFromApi) };
 }
 

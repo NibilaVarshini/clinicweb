@@ -4,7 +4,7 @@
 // A bill can be itemised (consultation + medicines); GST is charged on every
 // line except medicines.
 import apiClient from './apiClient';
-import { unwrap } from './createCrudService';
+import { unwrap, unwrapRecord } from './createCrudService';
 import { copyText } from './printService';
 import { CLINIC } from '../config/config';
 import { rupees } from '../utils/format';
@@ -192,7 +192,7 @@ export async function listPaymentsWithTotals(params = {}) {
 }
 
 export async function getPayment(id) {
-  return paymentFromApi(unwrap(await apiClient.get(`/payments/${id}`)));
+  return paymentFromApi(unwrapRecord(await apiClient.get(`/payments/${id}`)));
 }
 
 /**
@@ -223,7 +223,7 @@ export async function recordPayment(entry) {
       address: entry.patientAddress || '',
     },
   };
-  return paymentFromApi(unwrap(await apiClient.post('/payments', body)));
+  return paymentFromApi(unwrapRecord(await apiClient.post('/payments', body)));
 }
 
 export function billToText(payment, clinic = {}) {

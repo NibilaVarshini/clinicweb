@@ -1,12 +1,21 @@
 import apiClient from './apiClient';
 
 /**
+ * One record without the backend's { success, message, data } envelope.
+ * Use it for single-record responses that carry their own `items` (e.g. a bill),
+ * which `unwrap` would otherwise mistake for a list.
+ */
+export function unwrapRecord(response) {
+  const body = response?.data;
+  return body && typeof body === 'object' && 'success' in body && 'data' in body ? body.data : body;
+}
+
+/**
  * Response body without the backend's { success, message, data } envelope.
  * List endpoints may also return { items | rows | results: [...] }.
  */
 export function unwrap(response) {
-  const body = response?.data;
-  const data = body && typeof body === 'object' && 'success' in body && 'data' in body ? body.data : body;
+  const data = unwrapRecord(response);
   if (data && !Array.isArray(data) && typeof data === 'object') {
     const list = data.items || data.rows || data.results;
     if (Array.isArray(list)) return list;
