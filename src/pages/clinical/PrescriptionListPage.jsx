@@ -11,11 +11,14 @@ import patientService from '../../services/patientService';
 import { ROLES } from '../../constants/roles';
 import paths from '../../routes/paths';
 
-/** Patients see only their own prescriptions; doctors see the ones they wrote. */
+/**
+ * Patients see only their own prescriptions (the server scopes the list to the
+ * signed-in patient, so no patient filter is sent); doctors see the ones they wrote.
+ */
 async function loadPrescriptions(user) {
   const [prescriptions, doctors, patients] = await Promise.all([
     user.role === ROLES.PATIENT
-      ? prescriptionService.listByPatient(user.patientId)
+      ? prescriptionService.list()
       : user.role === ROLES.DOCTOR
         ? prescriptionService.listByDoctor(user.doctorId)
         : prescriptionService.list(),

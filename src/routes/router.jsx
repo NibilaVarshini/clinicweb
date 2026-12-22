@@ -4,14 +4,24 @@ import { RequireAuth, GuestOnly, Allow } from './guards';
 import { ruleFor } from './access';
 import AppLayout from '../layouts/AppLayout';
 import NotFound from '../pages/NotFound';
+import RouteError from '../pages/RouteError';
+import { isChunkLoadError, reloadForNewBuild } from '../utils/chunkReload';
 import LoginPage from '../pages/auth/LoginPage';
 import RegisterPage from '../pages/auth/RegisterPage';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage';
 import OtpVerificationPage from '../pages/auth/OtpVerificationPage';
 import ResetPasswordPage from '../pages/auth/ResetPasswordPage';
 
-// Pages load on demand so each role downloads only what it opens.
-const page = loader => lazy(loader);
+// Pages load on demand so each role downloads only what it opens. If a page's
+// file is gone (the app was redeployed while this tab was open), reload once to
+// get the new build; otherwise the error reaches RouteError.
+const page = loader =>
+  lazy(() =>
+    loader().catch(error => {
+      if (isChunkLoadError(error) && reloadForNewBuild()) return new Promise(() => {});
+      throw error;
+    }),
+  );
 const DashboardPage = page(() => import('../pages/dashboard/DashboardPage'));
 const PatientListPage = page(() => import('../pages/patients/PatientListPage'));
 const PatientDetailPage = page(() => import('../pages/patients/PatientDetailPage'));
@@ -66,6 +76,7 @@ const guard = (pattern, element) => {
 const router = createBrowserRouter([
   {
     element: <GuestOnly />,
+    errorElement: <RouteError />,
     children: [
       { path: '/welcome', element: <Navigate to="/login" replace /> },
       { path: '/login', element: <LoginPage /> },
@@ -77,6 +88,7 @@ const router = createBrowserRouter([
   },
   {
     element: <RequireAuth />,
+    errorElement: <RouteError />,
     children: [
       {
         element: <AppLayout />,

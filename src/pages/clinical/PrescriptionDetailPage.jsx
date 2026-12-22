@@ -67,10 +67,9 @@ export default function PrescriptionDetailPage() {
 
   const { data, loading, error, reload } = useDetail(async id => {
     if (!can(PERMISSIONS.PRESCRIPTION_VIEW)) throw new Error('You do not have access to prescriptions.');
+    // The server decides access: a patient only gets their own prescriptions
+    // (from completed consultations) and a 404 for any other.
     const rx = await prescriptionService.get(id);
-    if (user.role === ROLES.PATIENT && rx.patientId !== String(user.patientId)) {
-      throw new Error('You do not have access to this prescription.');
-    }
     // The API includes the patient and doctor, so no extra lookups are needed.
     return { rx, patient: rx.patient || {}, doctor: rx.doctor || {} };
   });

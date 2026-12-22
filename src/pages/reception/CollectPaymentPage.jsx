@@ -33,17 +33,39 @@ const visitLabel = visitType => (visitType === 'new' ? 'New patient' : visitType
 
 let lineKey = 0;
 /** One editable medicine line. `unitPrice` and `qty` are kept as typed (strings). */
-const newLine = ({ medicineId = null, description = '', unitPrice = null }) => ({
+const newLine = ({ medicineId = null, description = '', unitPrice = null, dosage = '', frequency = '', duration = '' }) => ({
   key: `med-${(lineKey += 1)}`,
   medicineId,
   description,
   qty: '1',
   unitPrice: unitPrice != null ? String(unitPrice) : '',
+  // From the prescription, shown for guidance only (not sent with the payment).
+  dosage,
+  frequency,
+  duration,
 });
 
 /** Prescription items -> medicine lines, priced from the catalogue when it has a price. */
 const linesFromPrescription = rx =>
-  (rx?.items || []).map(item => newLine({ medicineId: item.medicineId, description: item.name, unitPrice: item.unitPrice }));
+  (rx?.items || []).map(item =>
+    newLine({
+      medicineId: item.medicineId,
+      description: item.name,
+      unitPrice: item.unitPrice,
+      dosage: item.dosage,
+      frequency: item.frequency,
+      duration: item.duration,
+    }),
+  );
+
+/** "1 tab · 1-0-1 · 5 days" for a prescribed line; '' when it has no details. */
+const rxDetails = line => {
+  const duration = String(line.duration || '').trim();
+  return [line.dosage, line.frequency, /^\d+$/.test(duration) ? `${duration} day${duration === '1' ? '' : 's'}` : duration]
+    .map(part => String(part || '').trim())
+    .filter(Boolean)
+    .join(' · ');
+};
 
 const lineProblem = line => {
   if (!line.description.trim()) return 'name';
@@ -352,12 +374,20 @@ export default function CollectPaymentPage() {
                     const qtyBad = showErrors && !(Number(line.qty) > 0);
                     const priceBad = showErrors && !(Number(line.unitPrice) > 0);
                     const amount = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
+                    const details = rxDetails(line);
                     return (
                       <div key={line.key} className="grid grid-cols-[1fr_4.5rem_6rem_5.5rem_2rem] items-center gap-2">
                         <span className="flex min-w-0 items-center gap-2 text-sm">
                           <Pill className="size-4 shrink-0 text-primary" />
-                          <span className="truncate" title={line.description}>
-                            {line.description}
+                          <span className="flex min-w-0 flex-col">
+                            <span className="truncate" title={line.description}>
+                              {line.description}
+                            </span>
+                            {details ? (
+                              <span className="truncate text-xs text-ink-muted" title={details}>
+                                {details}
+                              </span>
+                            ) : null}
                           </span>
                         </span>
                         <input
