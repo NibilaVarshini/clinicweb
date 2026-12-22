@@ -1,6 +1,7 @@
 import { IndianRupee } from 'lucide-react';
 import { Button } from '../../../components/ui';
 import RecordTable from '../../../components/RecordTable';
+import VisitVitals from '../../../components/VisitVitals';
 import { ageFromDOB, formatDate } from '../../../utils/date';
 import Section from './Section';
 import { FIELD_COLUMNS, PAYMENT_COLUMNS } from './helpers';
@@ -26,6 +27,12 @@ export default function OverviewTab({ vm, act }) {
           ]}
         />
       </Section>
+
+      {act.canSeeVitals ? (
+        <Section title="Latest vitals">
+          <VisitVitals vitals={vm.vitalsRecord} />
+        </Section>
+      ) : null}
 
       <Section title="Contact details" onEdit={act.canEditChart ? () => act.openAdd('contact') : undefined}>
         <RecordTable

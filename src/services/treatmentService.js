@@ -31,6 +31,7 @@ export const planFromApi = row => ({
     date: p.date || '',
     note: p.note || '',
     painScore: p.pain_score ?? null,
+    recordedBy: p.recorded_by_name || '',
   })),
   notes: row.notes || '',
 });

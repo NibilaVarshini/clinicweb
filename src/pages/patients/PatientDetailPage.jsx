@@ -68,6 +68,11 @@ export default function PatientDetailPage() {
   const canOpenConsultation = [ROLES.ADMIN, ROLES.DOCTOR].includes(user.role);
   // Receptionists have no access to clinical data (the API answers 403).
   const canLoadChart = canSeeClinical && user.role !== ROLES.RECEPTIONIST;
+  // Latest vitals (GET /patients/:id/vitals/latest) on the Overview tab.
+  const canSeeVitals = [ROLES.ADMIN, ROLES.DOCTOR, ROLES.NURSE].includes(user.role);
+  // Nurses see the doctor's treatment plans and record each day's session.
+  const isNurse = user.role === ROLES.NURSE;
+  const canLoadPlans = canSeeClinical || isNurse;
 
   const [chart, setChart] = useState(EMPTY_CHART);
   const [chartSource, setChartSource] = useState(null);
@@ -87,13 +92,13 @@ export default function PatientDetailPage() {
     if (user.role === ROLES.PATIENT && String(id) !== String(user.patientId)) {
       throw new Error('You do not have access to this record.');
     }
-    const [patient, appointments, consultations, prescriptions, doctors, treatments, charges, chartResult] = await Promise.all([
+    const [patient, appointments, consultations, prescriptions, doctors, treatments, charges, chartResult, latestVitals] = await Promise.all([
       patientService.get(id),
       appointmentService.listByPatient(id).catch(() => []),
       canSeeClinical ? consultationService.listByPatient(id).catch(() => []) : Promise.resolve([]),
       canSeeRx ? prescriptionService.listByPatient(id).catch(() => []) : Promise.resolve([]),
       doctorService.list().catch(() => []),
-      canSeeClinical ? treatmentService.listByPatient(id).catch(() => []) : Promise.resolve([]),
+      canLoadPlans ? treatmentService.listByPatient(id).catch(() => []) : Promise.resolve([]),
       canSeePayments ? listChargesByPatient(id).catch(() => []) : Promise.resolve([]),
       // A chart failure must not hide the rest of the patient record.
       canLoadChart
@@ -102,6 +107,7 @@ export default function PatientDetailPage() {
             .then(loaded => ({ chart: loaded, chartError: '' }))
             .catch(e => ({ chart: null, chartError: e.message || 'Could not load the patient chart' }))
         : Promise.resolve({ chart: null, chartError: '' }),
+      canSeeVitals ? appointmentService.latestVitals(id).catch(() => null) : Promise.resolve(null),
     ]);
     return {
       patient,
@@ -114,6 +120,7 @@ export default function PatientDetailPage() {
       doctorsById: Object.fromEntries((doctors || []).map(d => [d.id, d])),
       chart: chartResult.chart,
       chartError: chartResult.chartError,
+      latestVitals,
     };
   });
 
@@ -193,7 +200,8 @@ export default function PatientDetailPage() {
     suggestedTreatment,
     plans,
     latestConsult,
-    latestVitals: latestConsult?.vitals || {},
+    latestVitals: data.latestVitals || latestConsult?.vitals || {},
+    vitalsRecord: data.latestVitals,
     complaintsText: assessment.complaints || issues.join(', '),
     diagnosisText,
     allergies: patient.allergies || [],
@@ -502,8 +510,10 @@ export default function PatientDetailPage() {
     canSeeRx,
     canSeePayments,
     canCollect,
+    canSeeVitals,
     canOpenConsultation,
     canManagePlans: [ROLES.ADMIN, ROLES.DOCTOR].includes(user.role),
+    canRecordSessions: [ROLES.ADMIN, ROLES.DOCTOR, ROLES.NURSE].includes(user.role),
     isAdmin: user.role === ROLES.ADMIN,
     saving,
     reload,
@@ -524,7 +534,7 @@ export default function PatientDetailPage() {
   const tabs = [
     { value: 'overview', label: 'Overview' },
     canSeeClinical && { value: 'assessment', label: 'Assessment' },
-    canSeeClinical && { value: 'treatment', label: 'Treatment' },
+    canLoadPlans && { value: 'treatment', label: 'Treatment' },
     (canSeeClinical || canSeeRx || canAdd || vm.sessionRows.length) && { value: 'visits', label: 'Visits & prescriptions' },
     canSeeClinical && { value: 'notes', label: 'Notes & documents' },
   ].filter(Boolean);

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Dumbbell, Plus, Trash2 } from 'lucide-react';
 import { Button, Card, DateInput, Modal, Select, StatusBadge, TextField } from '../../../components/ui';
+import RecordTable from '../../../components/RecordTable';
 import useToast from '../../../hooks/useToast';
 import treatmentService from '../../../services/treatmentService';
 import { formatDate, todayISO } from '../../../utils/date';
@@ -23,10 +24,26 @@ const emptyPlan = () => ({
   exercises: [{ ...EMPTY_EXERCISE }],
 });
 
-function PlanCard({ plan, doctorName, canManage, onRecord }) {
+const LOG_COLUMNS = [
+  { key: 'session', label: 'Session' },
+  { key: 'date', label: 'Date' },
+  { key: 'pain', label: 'Pain' },
+  { key: 'note', label: 'Note' },
+  { key: 'recordedBy', label: 'Recorded by' },
+];
+
+function PlanCard({ plan, doctorName, canRecord, onRecord }) {
   const pct = plan.totalSessions ? Math.round((plan.completedSessions / plan.totalSessions) * 100) : 0;
   const style = STATUS_STYLE[plan.status] || STATUS_STYLE.active;
-  const log = [...plan.progress].reverse();
+  // Every recorded session, newest first (usually recorded by the nurse).
+  const logRows = [...plan.progress].reverse().map(entry => ({
+    id: `${entry.session}-${entry.date}`,
+    session: `Session ${entry.session}`,
+    date: formatDate(entry.date),
+    pain: entry.painScore != null ? `${entry.painScore}/10` : '',
+    note: entry.note,
+    recordedBy: entry.recordedBy,
+  }));
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -70,23 +87,12 @@ function PlanCard({ plan, doctorName, canManage, onRecord }) {
 
       {plan.notes ? <p className="mt-3 text-sm whitespace-pre-line text-ink-secondary">{plan.notes}</p> : null}
 
-      {log.length ? (
-        <div className="mt-3">
-          <p className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">Session log</p>
-          <ul className="space-y-1 text-sm">
-            {log.slice(0, 5).map(entry => (
-              <li key={`${entry.session}-${entry.date}`} className="flex flex-wrap gap-x-2">
-                <span className="font-medium">Session {entry.session}</span>
-                <span className="text-ink-secondary">{formatDate(entry.date)}</span>
-                {entry.painScore != null ? <span className="text-ink-secondary">· Pain {entry.painScore}/10</span> : null}
-                {entry.note ? <span className="text-ink-muted">· {entry.note}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <div className="mt-3">
+        <p className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">Session log</p>
+        <RecordTable columns={LOG_COLUMNS} rows={logRows} empty="No sessions recorded yet." />
+      </div>
 
-      {canManage && plan.status === 'active' && plan.completedSessions < plan.totalSessions ? (
+      {canRecord && plan.status === 'active' && plan.completedSessions < plan.totalSessions ? (
         <Button className="mt-3" size="sm" variant="soft" icon={Plus} title="Record session" onClick={() => onRecord(plan)} />
       ) : null}
     </Card>
@@ -95,9 +101,10 @@ function PlanCard({ plan, doctorName, canManage, onRecord }) {
 
 /**
  * The patient's treatment plans (GET /treatment-plans?patient_id=…). Admins and
- * doctors can add a plan and record sessions; `onChanged` reloads the page data.
+ * doctors add plans (`canManage`); nurses, doctors and admins record each day's
+ * session (`canRecord`), shown in every plan's session log. `onChanged` reloads the page data.
  */
-export default function TreatmentPlans({ patientId, plans = [], doctorsById = {}, canManage, isAdmin, onChanged }) {
+export default function TreatmentPlans({ patientId, plans = [], doctorsById = {}, canManage, canRecord, isAdmin, onChanged }) {
   const toast = useToast();
   const [form, setForm] = useState(null);
   const [session, setSession] = useState(null);
@@ -178,7 +185,7 @@ export default function TreatmentPlans({ patientId, plans = [], doctorsById = {}
               key={plan.id}
               plan={plan}
               doctorName={plan.doctorName || doctorsById[plan.doctorId]?.name}
-              canManage={canManage}
+              canRecord={canRecord}
               onRecord={p => {
                 setError('');
                 setSession({ plan: p, date: todayISO(), note: '', painScore: '' });

@@ -177,6 +177,14 @@ const appointmentService = {
     return vitalsFromApi(unwrap(await apiClient.put(`${ENDPOINT}/${id}/vitals`, body)));
   },
 
+  /**
+   * GET /patients/:id/vitals/latest: the patient's newest vitals, whoever recorded
+   * them (nurse, doctor, admin; receptionists get 403). Null when none.
+   */
+  async latestVitals(patientId) {
+    return vitalsFromApi(unwrap(await apiClient.get(`/patients/${patientId}/vitals/latest`)));
+  },
+
   async checkIn(id, currentStatus) {
     if (currentStatus === APPOINTMENT_STATUS.PENDING) {
       await appointmentService.setStatus(id, APPOINTMENT_STATUS.CONFIRMED);
