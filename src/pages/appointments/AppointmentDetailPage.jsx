@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
   CalendarX,
+  CheckCircle2,
   Clock,
   FileText,
   IndianRupee,
@@ -26,7 +27,7 @@ import useConfirm from '../../hooks/useConfirm';
 import useToast from '../../hooks/useToast';
 import useDetail from '../../hooks/useDetail';
 import appointmentService from '../../services/appointmentService';
-import consultationService, { CONSULTATION_STATUS } from '../../services/consultationService';
+import consultationService, { CONSULTATION_STATUS, toForm } from '../../services/consultationService';
 import prescriptionService from '../../services/prescriptionService';
 import patientService from '../../services/patientService';
 import doctorService from '../../services/doctorService';
@@ -39,8 +40,8 @@ import paths from '../../routes/paths';
 /** Statuses a patient may still cancel (the server also enforces a cut-off before the start time). */
 const PATIENT_CANCELLABLE = [APPOINTMENT_STATUS.PENDING, APPOINTMENT_STATUS.CONFIRMED];
 
-/** Visits the front desk can no longer bill. */
-const NOT_BILLABLE = [APPOINTMENT_STATUS.CANCELLED, APPOINTMENT_STATUS.NO_SHOW];
+/** Visits where the doctor has not finished yet: the front desk waits before billing. */
+const AWAITING_DOCTOR = [APPOINTMENT_STATUS.WAITING, APPOINTMENT_STATUS.IN_CONSULTATION];
 
 /** Collect page for this visit: consultation fee + the visit's prescribed medicines. */
 const visitCollectUrl = appointment =>
@@ -86,6 +87,7 @@ export default function AppointmentDetailPage() {
   const toast = useToast();
   const [cancelling, setCancelling] = useState(false);
   const [statusBusy, setStatusBusy] = useState(null); // 'checkIn' | 'confirm' | 'noShow'
+  const [completing, setCompleting] = useState(false);
   const isPatient = user.role === ROLES.PATIENT;
 
   // The server only returns appointments the user may see (404 otherwise),
@@ -177,6 +179,33 @@ export default function AppointmentDetailPage() {
   const canWriteRx = canWriteNotes && can(PERMISSIONS.PRESCRIPTION_EDIT);
   const rx = consultation?.prescription;
   const openNotes = () => navigate(paths.consultation(appointment.id));
+  // Same rule as the notes screen: something clinical must be written before completing.
+  const hasClinicalNotes = !!(consultation?.chiefComplaint?.trim() || consultation?.diagnosis?.trim());
+
+  /** Completes the consultation; the server also completes the appointment, which opens billing at the front desk. */
+  const completeConsultation = async () => {
+    if (completing || !consultation || !hasClinicalNotes) return;
+    const ok = await confirm({
+      title: 'Complete consultation?',
+      message: 'The appointment is marked completed and the front desk can collect the fee. Later changes to the notes will need a reason.',
+      confirmText: 'Complete',
+    });
+    if (!ok) return;
+    setCompleting(true);
+    try {
+      // A draft is moved to In Progress first, as the notes screen does.
+      if (consultation.status === CONSULTATION_STATUS.DRAFT) {
+        await consultationService.update(consultation.id, toForm(consultation), undefined, CONSULTATION_STATUS.IN_PROGRESS);
+      }
+      await consultationService.complete(consultation.id);
+      toast.success('Consultation completed');
+    } catch (e) {
+      toast.error(e.message || 'Could not complete the consultation');
+    } finally {
+      setCompleting(false);
+      reload();
+    }
+  };
   const openRx = () => navigate(paths.prescription(rx.id));
   const editRx = () => navigate(paths.prescriptionEdit(consultation.id));
 
@@ -190,7 +219,10 @@ export default function AppointmentDetailPage() {
   const canConfirm = (isStaff || isOwnDoctor) && appointment.status === APPOINTMENT_STATUS.PENDING;
   const canNoShow = (isStaff || isOwnDoctor) && awaitingCheckIn && hasStarted(appointment);
   const showFrontDesk = canCheckIn || canConfirm || canNoShow || (isStaff && awaitingCheckIn);
-  const canBill = isStaff && !!appointment.patientId && !NOT_BILLABLE.includes(appointment.status);
+  // Fees are collected only after the doctor completes the consultation
+  // (completing it marks the appointment completed on the server).
+  const canBill = isStaff && !!appointment.patientId && appointment.status === APPOINTMENT_STATUS.COMPLETED;
+  const billingPending = isStaff && !!appointment.patientId && AWAITING_DOCTOR.includes(appointment.status);
 
   const runStatus = async (key, action, message) => {
     if (statusBusy) return;
@@ -326,6 +358,12 @@ export default function AppointmentDetailPage() {
                 <Button title="Collect payment" icon={IndianRupee} className="shrink-0" onClick={() => navigate(visitCollectUrl(appointment))} />
               </Card>
             </Section>
+          ) : billingPending ? (
+            <Section title="Billing">
+              <Card>
+                <Hint>Fees can be collected once the doctor completes the consultation.</Hint>
+              </Card>
+            </Section>
           ) : null}
 
           {canWriteNotes ? (
@@ -340,14 +378,29 @@ export default function AppointmentDetailPage() {
                       </div>
                       <InfoRow icon={FileText} label="Chief complaint" value={consultation.chiefComplaint || '—'} />
                       <InfoRow icon={Stethoscope} label="Diagnosis" value={consultation.diagnosis || '—'} last />
-                      <Button
-                        className="mt-3"
-                        title={consultation.status === CONSULTATION_STATUS.COMPLETED ? 'Open notes' : 'Continue notes'}
-                        icon={NotebookPen}
-                        variant="outline"
-                        size="sm"
-                        onClick={openNotes}
-                      />
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                          title={consultation.status === CONSULTATION_STATUS.COMPLETED ? 'Open notes' : 'Continue notes'}
+                          icon={NotebookPen}
+                          variant="outline"
+                          size="sm"
+                          onClick={openNotes}
+                          disabled={completing}
+                        />
+                        {consultation.status !== CONSULTATION_STATUS.COMPLETED ? (
+                          <Button
+                            title="Complete consultation"
+                            icon={CheckCircle2}
+                            size="sm"
+                            onClick={completeConsultation}
+                            loading={completing}
+                            disabled={!hasClinicalNotes}
+                          />
+                        ) : null}
+                      </div>
+                      {consultation.status !== CONSULTATION_STATUS.COMPLETED && !hasClinicalNotes ? (
+                        <Hint className="mt-2">Add a chief complaint or diagnosis in the notes before completing.</Hint>
+                      ) : null}
                     </Card>
                   ) : CONSULTABLE.includes(appointment.status) ? (
                     <Card>
