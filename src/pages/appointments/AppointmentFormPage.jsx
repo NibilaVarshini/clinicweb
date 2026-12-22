@@ -11,6 +11,10 @@ import useToast from '../../hooks/useToast';
 import patientService from '../../services/patientService';
 import doctorService from '../../services/doctorService';
 import appointmentService from '../../services/appointmentService';
+import { createCharge } from '../../services/patientChargeService';
+import { getPrintTemplate } from '../../services/billingApi';
+import { REGISTRATION_CHARGE, REGISTRATION_FEE, registrationBill, registrationStatus } from '../../services/registrationFee';
+import { rupees } from '../../utils/format';
 import { PERMISSIONS } from '../../constants/permissions';
 import { ROLES } from '../../constants/roles';
 import { appointmentSchema, patientAppointmentSchema } from '../../utils/validation';
@@ -31,8 +35,10 @@ export default function AppointmentFormPage() {
   const toast = useToast();
   const allowed = can(PERMISSIONS.APPOINTMENT_CREATE);
   const isPatient = user.role === ROLES.PATIENT;
+  const canCollectRegistration = user.role === ROLES.RECEPTIONIST;
   // Weekdays (0 = Sun) the chosen doctor works; null until loaded.
   const [workingDays, setWorkingDays] = useState(null);
+  const [registration, setRegistration] = useState(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
@@ -77,6 +83,29 @@ export default function AppointmentFormPage() {
     () => (data && doctorId ? data.doctors.find(d => String(d.id) === String(doctorId)) : undefined),
     [data, doctorId],
   );
+  const selectedPatient = useMemo(
+    () => (data?.patients && patientId ? data.patients.find(p => String(p.id) === String(patientId)) || null : null),
+    [data, patientId],
+  );
+
+  // First visit: show the registration fee until it has been paid.
+  useEffect(() => {
+    if (!canCollectRegistration || !selectedPatient?.id) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no patient, so no registration fee
+      setRegistration(null);
+      return undefined;
+    }
+    let active = true;
+    Promise.all([registrationStatus(selectedPatient.id), getPrintTemplate().catch(() => null)])
+      .then(([status, template]) => {
+        if (!active) return;
+        setRegistration({ ...status, bill: registrationBill(template?.gstRate) });
+      })
+      .catch(() => active && setRegistration(null));
+    return () => {
+      active = false;
+    };
+  }, [canCollectRegistration, selectedPatient?.id]);
 
   // The doctor's working weekdays, so only days they work can be picked.
   useEffect(() => {
@@ -170,6 +199,29 @@ export default function AppointmentFormPage() {
     setValue('date', value, { shouldValidate: !!value });
   };
 
+  /** New patients pay the registration fee after the appointment is booked. Unpaid fees stay Pending. */
+  const openRegistrationPayment = async (appointment, bookedDoctorId, patient) => {
+    const status = await registrationStatus(patient.id);
+    let charge = status.pending;
+    if (!charge) {
+      charge = await createCharge({
+        patientId: patient.id,
+        doctorId: bookedDoctorId,
+        treatment: REGISTRATION_CHARGE,
+        amount: REGISTRATION_FEE,
+        note: 'Registration fee pending until the bill is collected',
+      });
+    }
+    const query = new URLSearchParams({
+      patientId: String(patient.id),
+      visitType: 'new',
+      chargeId: String(charge.id),
+      doctorId: String(bookedDoctorId || ''),
+      appointmentId: String(appointment.id),
+    });
+    navigate(`${paths.paymentCollect}?${query}`, { replace: true });
+  };
+
   const onSubmit = async v => {
     setFormError('');
     setSubmitting(true);
@@ -192,6 +244,11 @@ export default function AppointmentFormPage() {
       });
       const patient = isPatient ? null : data.patients.find(p => String(p.id) === String(v.patientId));
       toast.success(patient ? `Booked ${patient.name} · ${formatTime(v.time)}` : `Appointment booked · ${formatTime(v.time)}`);
+      const feeDue = canCollectRegistration && patient ? (await registrationStatus(patient.id)).due : false;
+      if (feeDue) {
+        await openRegistrationPayment(appointment, v.doctorId, patient);
+        return;
+      }
       navigate(paths.appointment(appointment.id), { replace: true });
     } catch (e) {
       setFormError(e.message || 'Could not book the appointment');
@@ -281,6 +338,18 @@ export default function AppointmentFormPage() {
               </div>
             ) : null}
           </Card>
+          {canCollectRegistration && registration?.due && selectedPatient ? (
+            <Card>
+              <SectionHeader title="Registration fee" />
+              <p className="mb-3 text-sm text-ink-secondary">
+                {selectedPatient.name} is registering for the first time. Collect the registration fee with GST.
+              </p>
+              <InfoRow icon={IndianRupee} label="Registration fee" value={rupees(registration.bill.fee)} />
+              <InfoRow icon={IndianRupee} label={`GST (${Math.round(registration.bill.gstRate * 100)}%)`} value={rupees(registration.bill.gst)} />
+              <InfoRow icon={IndianRupee} label="Total" value={rupees(registration.bill.total)} last />
+              <p className="mt-3 text-xs text-ink-muted">Book appointment opens this bill. If payment is not completed, the fee stays pending.</p>
+            </Card>
+          ) : null}
           {formError ? (
             <p role="alert" className="rounded-lg bg-danger-light px-3 py-2 text-sm text-danger">
               {formError}

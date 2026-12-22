@@ -19,7 +19,11 @@ async function loadReceptionPayments() {
 
 /** Link to the collect-payment page for a pending treatment charge. */
 const collectUrl = charge =>
-  `${paths.paymentCollect}?${new URLSearchParams({ patientId: charge.patientId, visitType: 'treatment', chargeId: charge.id })}`;
+  `${paths.paymentCollect}?${new URLSearchParams({
+    patientId: charge.patientId,
+    visitType: charge.treatment === 'Registration fee' ? 'new' : 'treatment',
+    chargeId: charge.id,
+  })}`;
 
 export default function ReceptionistPaymentsPage() {
   const navigate = useNavigate();
