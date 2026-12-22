@@ -29,7 +29,7 @@ const MODE_OPTIONS = [
   { label: 'COD', value: 'Cash' },
 ];
 
-const visitLabel = visitType => (visitType === 'new' ? 'New patient' : visitType === 'treatment' ? 'Treatment payment' : 'Existing patient');
+const visitLabel = visitType => (visitType === 'new' ? 'Registration fee' : visitType === 'treatment' ? 'Treatment payment' : 'Existing patient');
 
 let lineKey = 0;
 /** One editable medicine line. `unitPrice` and `qty` are kept as typed (strings). */
@@ -87,8 +87,7 @@ export default function CollectPaymentPage() {
   const patientId = params.get('patientId');
   const chargeId = params.get('chargeId');
   const appointmentId = params.get('appointmentId');
-  const visitType = chargeId ? 'treatment' : params.get('visitType') === 'old' ? 'old' : 'new';
-  const withMedicines = visitType !== 'treatment';
+  const visitTypeQuery = chargeId ? 'treatment' : params.get('visitType') === 'old' ? 'old' : 'new';
   const [doctorId, setDoctorId] = useState(params.get('doctorId') || '');
   const [mode, setMode] = useState('UPI');
   const [upiMobile, setUpiMobile] = useState('');
@@ -138,11 +137,14 @@ export default function CollectPaymentPage() {
   }, [doctorId, data, doctors]);
 
   const selectedDoctor = (doctors || []).find(d => String(d.id) === String(defaultDoctorId));
+  const registrationCharge = data?.charge?.treatment === 'Registration fee';
+  const visitType = registrationCharge ? 'new' : visitTypeQuery;
+  const withMedicines = visitType !== 'treatment';
   const fee =
     visitType === 'treatment'
       ? Number(data?.charge?.amount || 0)
       : visitType === 'new'
-        ? Number(data?.template?.registrationFee || 0)
+        ? Number(data?.charge?.amount || 500)
         : Number(selectedDoctor?.consultationFee || 0);
   const feeLabel = fallbackChargeType(visitType);
 
