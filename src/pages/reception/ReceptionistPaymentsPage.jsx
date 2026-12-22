@@ -21,7 +21,7 @@ async function loadReceptionPayments() {
 const collectUrl = charge =>
   `${paths.paymentCollect}?${new URLSearchParams({
     patientId: charge.patientId,
-    visitType: charge.treatment === 'Registration fee' ? 'new' : 'treatment',
+    visitType: charge.treatment === 'Registration fee' ? 'new' : charge.treatment === 'Visit fee' ? 'old' : 'treatment',
     chargeId: charge.id,
   })}`;
 

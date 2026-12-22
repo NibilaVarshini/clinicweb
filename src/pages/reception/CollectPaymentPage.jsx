@@ -138,14 +138,15 @@ export default function CollectPaymentPage() {
 
   const selectedDoctor = (doctors || []).find(d => String(d.id) === String(defaultDoctorId));
   const registrationCharge = data?.charge?.treatment === 'Registration fee';
-  const visitType = registrationCharge ? 'new' : visitTypeQuery;
+  const revisitCharge = data?.charge?.treatment === 'Visit fee';
+  const visitType = registrationCharge ? 'new' : revisitCharge ? 'old' : visitTypeQuery;
   const withMedicines = visitType !== 'treatment';
   const fee =
     visitType === 'treatment'
       ? Number(data?.charge?.amount || 0)
       : visitType === 'new'
         ? Number(data?.charge?.amount || 500)
-        : Number(selectedDoctor?.consultationFee || 0);
+        : Number(data?.charge?.amount || 50);
   const feeLabel = fallbackChargeType(visitType);
 
   const items = withMedicines

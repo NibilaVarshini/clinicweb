@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
-import { IndianRupee, Mail, MapPin, Phone, Save, User, UserPlus } from 'lucide-react';
+import { CalendarPlus, IndianRupee, Mail, MapPin, Phone, Save, User, UserPlus } from 'lucide-react';
 import { Button, Card, DateInput, ErrorState, Modal, PageHeader, SectionHeader, Select, Spinner, TextField } from '../../components/ui';
 import useAuth from '../../hooks/useAuth';
 import useAsync from '../../hooks/useAsync';
@@ -120,7 +120,9 @@ export default function PatientFormPage() {
       const patient = await patientService.register(v);
       const label = `${patient.name || 'Patient'} added${patient.patientCode ? ` (${patient.patientCode})` : ''}`;
       const next = () =>
-        pay && canCollect ? navigate(collectUrl(patient.id, 'new'), { replace: true }) : navigate(paths.patient(patient.id), { replace: true });
+        pay && canCollect
+          ? navigate(paths.appointmentNew({ patientId: patient.id, registration: '1' }), { replace: true })
+          : navigate(paths.patient(patient.id), { replace: true });
 
       if (patient.temporaryPassword) {
         // The server shows this password only once.
@@ -186,7 +188,7 @@ export default function PatientFormPage() {
             {!isEdit && canCollect ? (
               <>
                 <Button title="Cancel" variant="outline" onClick={() => navigate(-1)} disabled={isSubmitting} />
-                <Button type="submit" title="Save and Pay" icon={IndianRupee} loading={isSubmitting} />
+                <Button type="submit" title="Save & Book" icon={CalendarPlus} loading={isSubmitting} />
               </>
             ) : (
               <>

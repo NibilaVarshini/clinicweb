@@ -75,12 +75,15 @@ export function fromApi(row) {
 }
 
 /** Body for POST /appointments. Patients book for themselves, so patientId is omitted. */
-export function toBookPayload({ patientId, doctorId, date, time, reason }) {
+export function toBookPayload({ patientId, doctorId, date, time, reason, walkIn }) {
   const body = {
     doctor_id: Number(doctorId),
-    appointment_date: date,
-    start_time: time,
   };
+  if (walkIn) body.walk_in = true;
+  else {
+    body.appointment_date = date;
+    body.start_time = time;
+  }
   const trimmed = typeof reason === 'string' ? reason.trim() : '';
   if (trimmed) body.appointment_reason = trimmed;
   if (patientId) body.patient_id = Number(patientId);

@@ -118,7 +118,7 @@ export const modeLabel = mode => (mode === 'Cash' ? 'COD' : mode || '—');
 export const itemTypeOf = visitType => (visitType === 'new' ? 'registration' : visitType === 'treatment' ? 'treatment' : 'consultation');
 
 export const fallbackChargeType = visitType =>
-  visitType === 'new' ? 'Registration fee' : visitType === 'treatment' ? 'Treatment fee' : 'Consultation fee';
+  visitType === 'new' ? 'Registration fee' : visitType === 'treatment' ? 'Treatment fee' : 'Visit fee';
 
 /**
  * On-screen bill preview before collecting. The server recomputes the same
