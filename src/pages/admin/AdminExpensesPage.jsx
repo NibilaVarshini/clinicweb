@@ -113,7 +113,7 @@ export default function AdminExpensesPage() {
               render: e => (
                 <div className="flex flex-wrap gap-1">
                   {e.recurring ? <StatusBadge label="Recurring" color="#2F80ED" bg="#E6F0FD" /> : <StatusBadge label="One-time" color="#E8A317" bg="#FDF4DF" />}
-                  {e.assetId ? <StatusBadge label="Linked asset" color="#0A7C78" bg="#D7F2EF" /> : null}
+                  {e.assetId ? <StatusBadge label="Linked asset" color="#032B4A" bg="#DCE7F2" /> : null}
                   {e.billPhoto ? <StatusBadge label="Bill photo" color="#22A06B" bg="#E3F6EC" /> : null}
                 </div>
               ),

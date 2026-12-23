@@ -19,8 +19,8 @@ import { rupees } from '../../utils/format';
 import paths from '../../routes/paths';
 
 const FIELD_COLUMNS = [
-  { key: 'field', label: 'Field' },
-  { key: 'record', label: 'Record' },
+  { key: 'field', label: '' },
+  { key: 'record', label: '' },
 ];
 
 const MODE_OPTIONS = [

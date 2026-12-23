@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import cx from './cx';
 
-const PALETTE = ['#0E9F9A', '#2F80ED', '#9B51E0', '#E8A317', '#22A06B', '#E5484D'];
+const PALETTE = ['#043963', '#2F80ED', '#9B51E0', '#E8A317', '#22A06B', '#E5484D'];
 
 function initials(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);

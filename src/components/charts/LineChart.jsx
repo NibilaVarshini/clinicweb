@@ -1,5 +1,5 @@
 /** data: [{ label, value }]. Same props as the mobile LineChart; scales to its container width. */
-export default function LineChart({ data = [], height = 180, color = '#0E9F9A', formatValue = v => String(v) }) {
+export default function LineChart({ data = [], height = 180, color = '#043963', formatValue = v => String(v) }) {
   const width = 600;
   const top = 24;
   const bottom = 24;

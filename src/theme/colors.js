@@ -1,9 +1,9 @@
 const colors = {
   // Brand
-  primary: '#0E9F9A',
-  primaryDark: '#0A7C78',
-  primaryLight: '#D7F2EF',
-  secondary: '#E6F7F2', // light mint
+  primary: '#043963',
+  primaryDark: '#032B4A',
+  primaryLight: '#DCE7F2',
+  secondary: '#EEF3F8', // light mint
   accent: '#2F80ED', // medical blue
 
   // Surfaces

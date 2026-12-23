@@ -8,8 +8,8 @@ import patientChartService from '../services/patientChartService';
 import { ASSESSMENT_FORMS, RECORD_FIELDS, mergeAssessment, readPath, recordRows, writePath } from '../utils/patientAssessment';
 
 const FIELD_COLUMNS = [
-  { key: 'field', label: 'Field' },
-  { key: 'record', label: 'Record' },
+  { key: 'field', label: '' },
+  { key: 'record', label: '' },
 ];
 
 const orDash = value => (value && String(value).trim()) || '—';

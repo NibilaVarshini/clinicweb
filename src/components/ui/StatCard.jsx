@@ -1,7 +1,7 @@
 import cx from './cx';
 
 /** Web version of DashboardStatCard. */
-export default function StatCard({ icon: Icon, label, value, color = '#0E9F9A', tint = '#D7F2EF', onClick, className }) {
+export default function StatCard({ icon: Icon, label, value, color = '#043963', tint = '#DCE7F2', onClick, className }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag

@@ -24,7 +24,7 @@ export default function ReceptionistDashboard() {
           <div className="flex flex-col gap-8">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
               <StatCard icon={CalendarDays} label="Today" value={stats.today} onClick={() => navigate(paths.appointments)} />
-              <StatCard icon={Armchair} label="Waiting" value={stats.waiting} color="#0A7C78" tint="#E6F7F2" />
+              <StatCard icon={Armchair} label="Waiting" value={stats.waiting} color="#032B4A" tint="#EEF3F8" />
               <StatCard icon={CalendarCheck} label="Confirmed" value={stats.confirmed} color="#2F80ED" tint="#E6F0FD" />
               <StatCard icon={CircleCheckBig} label="Completed" value={stats.completed} color="#22A06B" tint="#E3F6EC" />
               <StatCard icon={CircleX} label="Cancelled" value={stats.cancelled} color="#E5484D" tint="#FDECEC" />

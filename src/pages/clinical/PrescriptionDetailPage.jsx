@@ -34,13 +34,13 @@ function prescriptionHtml(rx, patient, doctor) {
 <style>
   @page { size: A4; margin: 18mm; }
   body { font-family: Inter, Arial, sans-serif; color: #14233a; font-size: 13px; }
-  header { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #0e9f9a; padding-bottom: 12px; }
-  .logo { width: 40px; height: 40px; border-radius: 10px; background: #0e9f9a; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; }
+  header { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #043963; padding-bottom: 12px; }
+  .logo { width: 40px; height: 40px; border-radius: 10px; background: #043963; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; }
   h1 { margin: 0; font-size: 18px; } .muted { color: #8494a7; font-size: 12px; }
   .meta { display: flex; gap: 24px; margin: 16px 0 8px; } .meta > div { flex: 1; }
   .label { text-transform: uppercase; font-size: 11px; color: #8494a7; letter-spacing: .04em; }
   .value { font-weight: 600; font-size: 14px; }
-  .rx { font-size: 30px; color: #0e9f9a; margin: 12px 0 4px; }
+  .rx { font-size: 30px; color: #043963; margin: 12px 0 4px; }
   ul { list-style: none; padding: 0; margin: 0; } li { padding: 8px 0; border-bottom: 1px dashed #e3e9ef; }
   .name { font-weight: 600; } .dose { color: #4a5b70; } .note { color: #8494a7; font-style: italic; }
   .notes { margin-top: 16px; } .sign { margin-top: 56px; text-align: right; }

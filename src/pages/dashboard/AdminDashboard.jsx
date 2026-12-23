@@ -10,7 +10,7 @@ import paths from '../../routes/paths';
 import { DashboardFrame, Section } from './parts';
 
 const C = {
-  primary: ['#0E9F9A', '#D7F2EF'],
+  primary: ['#043963', '#DCE7F2'],
   info: ['#2F80ED', '#E6F0FD'],
   success: ['#22A06B', '#E3F6EC'],
   danger: ['#E5484D', '#FDECEC'],

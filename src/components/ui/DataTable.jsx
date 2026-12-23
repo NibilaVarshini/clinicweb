@@ -35,6 +35,9 @@ export default function DataTable({
   const current = Math.min(page, pages - 1);
   const visible = pageSize ? sorted.slice(current * pageSize, (current + 1) * pageSize) : sorted;
 
+  // Key-value tables pass blank labels: skip the header row entirely.
+  const showHeader = columns.some(c => c.label);
+
   const toggleSort = key =>
     setSort(s => (s?.key === key ? (s.dir === 'asc' ? { key, dir: 'desc' } : null) : { key, dir: 'asc' }));
 
@@ -42,6 +45,7 @@ export default function DataTable({
     <div className={cx('overflow-hidden rounded-xl border border-border bg-surface', className)}>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
+          {showHeader ? (
           <thead className="bg-surface-alt text-xs uppercase tracking-wide text-ink-muted">
             <tr>
               {columns.map(col => (
@@ -60,6 +64,7 @@ export default function DataTable({
               ))}
             </tr>
           </thead>
+          ) : null}
           <tbody>
             {visible.length ? (
               visible.map((row, i) => (
@@ -68,7 +73,7 @@ export default function DataTable({
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   onKeyDown={onRowClick ? e => e.key === 'Enter' && onRowClick(row) : undefined}
                   tabIndex={onRowClick ? 0 : undefined}
-                  className={cx('border-t border-border', onRowClick && 'cursor-pointer hover:bg-primary-light/40')}>
+                  className={cx('border-t border-border', !showHeader && 'first:border-t-0', onRowClick && 'cursor-pointer hover:bg-primary-light/40')}>
                   {columns.map(col => (
                     <td key={col.key} className={cx('px-4 py-3 align-middle', col.align === 'right' && 'text-right', col.className)}>
                       {col.render ? col.render(row) : (row[col.key] ?? '—')}

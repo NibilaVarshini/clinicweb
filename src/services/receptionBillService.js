@@ -119,7 +119,7 @@ export function billToHtml(payment, clinic = {}) {
     <title>${escapeHtml(billNo)}</title>
     <style>
       body { font-family: sans-serif; color: #14233A; padding: 24px; }
-      h1 { color: #0A7C78; margin: 0 0 4px; font-size: 22px; }
+      h1 { color: #032B4A; margin: 0 0 4px; font-size: 22px; }
       .muted { color: #4A5B70; font-size: 13px; margin: 2px 0; }
       h2 { font-size: 16px; margin: 20px 0 8px; }
       table { width: 100%; border-collapse: collapse; }
@@ -129,7 +129,7 @@ export function billToHtml(payment, clinic = {}) {
       .items th { text-align: left; font-size: 13px; color: #4A5B70; border: 1px solid #E3E9EF; padding: 6px 10px; background: #F5F8FA; }
       .items td:first-child { width: 6%; }
       .items .num { text-align: right; white-space: nowrap; }
-      .tag { font-size: 10px; color: #0A7C78; border: 1px solid #0A7C78; border-radius: 4px; padding: 0 3px; }
+      .tag { font-size: 10px; color: #032B4A; border: 1px solid #032B4A; border-radius: 4px; padding: 0 3px; }
       .paid { color: #22A06B; font-weight: 700; }
       .footer { margin-top: 20px; text-align: center; color: #8494A7; font-size: 12px; }
     </style>

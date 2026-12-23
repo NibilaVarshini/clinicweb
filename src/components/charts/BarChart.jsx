@@ -1,5 +1,5 @@
 /** data: [{ label, value }]. Same props as the mobile BarChart. */
-export default function BarChart({ data = [], height = 180, color = '#0E9F9A', formatValue = v => String(v) }) {
+export default function BarChart({ data = [], height = 180, color = '#043963', formatValue = v => String(v) }) {
   const max = Math.max(1, ...data.map(d => Number(d.value) || 0));
   const chartH = height - 40;
   return (

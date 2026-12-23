@@ -17,8 +17,8 @@ export const upsert = (list, item) => [...list.filter(x => x.id !== item.id), it
 export const DELETE_LABELS = { reevaluation: 're-evaluation', followUp: 'follow-up', note: 'note', document: 'document' };
 
 export const FIELD_COLUMNS = [
-  { key: 'field', label: 'Field' },
-  { key: 'record', label: 'Record' },
+  { key: 'field', label: '' },
+  { key: 'record', label: '' },
 ];
 export const PAYMENT_COLUMNS = [
   { key: 'treatment', label: 'Treatment' },

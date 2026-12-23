@@ -2,10 +2,10 @@
 
 /* Same palette as the mobile app (physioclinic/src/theme/colors.js). */
 @theme {
-  --color-primary: #0e9f9a;
-  --color-primary-dark: #0a7c78;
-  --color-primary-light: #d7f2ef;
-  --color-secondary: #e6f7f2;
+  --color-primary: #043963;
+  --color-primary-dark: #032B4A;
+  --color-primary-light: #DCE7F2;
+  --color-secondary: #EEF3F8;
   --color-accent: #2f80ed;
 
   --color-background: #f7f9fb;
