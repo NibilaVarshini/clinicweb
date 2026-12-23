@@ -1,29 +1,38 @@
 import { useNavigate } from 'react-router-dom';
-import { Banknote, IndianRupee, QrCode } from 'lucide-react';
-import { Card, EmptyState, ErrorState, PageHeader, SectionHeader, Spinner, StatCard } from '../../components/ui';
+import { Pill } from 'lucide-react';
+import { Card, EmptyState, ErrorState, PageHeader, SectionHeader, Spinner } from '../../components/ui';
 import useAsync from '../../hooks/useAsync';
-import { billNumber, listPayments, listPaymentsWithTotals, modeLabel } from '../../services/receptionistPaymentService';
+import { billNumber, listPayments, modeLabel } from '../../services/receptionistPaymentService';
 import { listPendingCharges } from '../../services/patientChargeService';
-import { todayISO } from '../../utils/date';
 import { formatWhen, rupees } from '../../utils/format';
 import paths from '../../routes/paths';
 
 async function loadReceptionPayments() {
-  const [payments, today, pending] = await Promise.all([
-    listPayments(),
-    listPaymentsWithTotals({ date: todayISO(), limit: 1 }),
-    listPendingCharges(),
-  ]);
-  return { payments, totals: today.totals, pending };
+  const [payments, pending] = await Promise.all([listPayments(), listPendingCharges()]);
+  return { payments, pending };
 }
 
-/** Link to the collect-payment page for a pending treatment charge. */
+/** Link to the collect-payment page for a pending charge. */
 const collectUrl = charge =>
   `${paths.paymentCollect}?${new URLSearchParams({
     patientId: charge.patientId,
     visitType: charge.treatment === 'Registration fee' ? 'new' : charge.treatment === 'Visit fee' ? 'old' : 'treatment',
     chargeId: charge.id,
+    ...(charge.appointmentId ? { appointmentId: charge.appointmentId } : {}),
   })}`;
+
+/** "Prescription · 3 medicines · ≈ ₹420" when the doctor prescribed medicines for this bill. */
+const prescriptionSummary = charge => {
+  const count = charge.prescriptionItemCount;
+  if (!count) return '';
+  return [
+    'Prescription',
+    `${count} medicine${count === 1 ? '' : 's'}`,
+    charge.prescriptionEstimate > 0 ? `≈ ${rupees(charge.prescriptionEstimate)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
 
 export default function ReceptionistPaymentsPage() {
   const navigate = useNavigate();
@@ -48,18 +57,10 @@ export default function ReceptionistPaymentsPage() {
 
   const payments = data.payments || [];
   const pending = data.pending || [];
-  const upi = Number(data.totals?.upi || 0);
-  const cod = Number(data.totals?.cash || 0);
 
   return (
     <>
-      <PageHeader title="Payments" subtitle="Collect and track every patient bill" />
-
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <StatCard icon={QrCode} label="UPI today" value={rupees(upi)} color="#2F80ED" tint="#E6F0FD" />
-        <StatCard icon={Banknote} label="COD today" value={rupees(cod)} color="#22A06B" tint="#E3F6EC" />
-        <StatCard icon={IndianRupee} label="Total collected today" value={rupees(upi + cod)} />
-      </div>
+      <PageHeader title="Payments" subtitle="Pending bills and payment history" />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <section>
@@ -78,13 +79,19 @@ export default function ReceptionistPaymentsPage() {
                   <p className="text-sm text-ink-muted">
                     {charge.doctorName || 'Doctor'} · {formatWhen(charge.createdAt)}
                   </p>
+                  {charge.prescriptionItemCount ? (
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-primary">
+                      <Pill className="size-4 shrink-0" />
+                      {prescriptionSummary(charge)}
+                    </p>
+                  ) : null}
                   <p className="mt-2 text-sm font-semibold text-warning">Pending · Collect payment</p>
                 </Card>
               ))}
             </div>
           ) : (
             <Card>
-              <EmptyState title="No pending bills" message="Treatment payments from the doctor appear here for collection." />
+              <EmptyState title="No pending bills" message="Visit fees and treatment payments appear here, with the doctor's prescription, for collection." />
             </Card>
           )}
         </section>

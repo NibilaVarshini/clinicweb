@@ -67,6 +67,13 @@ const patientService = {
     return asList(unwrap(await apiClient.get(ENDPOINT, { params }))).map(fromApi);
   },
 
+  /** One page with the total over the same filters: { patients, total }. `params`: search, page, limit (max 100), sort. */
+  async listPage(params = {}) {
+    const data = unwrap(await apiClient.get(ENDPOINT, { params }));
+    const patients = asList(data).map(fromApi);
+    return { patients, total: Number(data?.pagination?.total ?? patients.length) };
+  },
+
   async get(id) {
     return fromApi(unwrap(await apiClient.get(`${ENDPOINT}/${id}`)));
   },

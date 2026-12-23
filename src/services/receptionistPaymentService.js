@@ -201,7 +201,8 @@ export async function getPayment(id) {
  * chargeType, fee or items, patientGender / patientAge / patientAddress.
  */
 export async function recordPayment(entry) {
-  const itemised = !entry.chargeId && Array.isArray(entry.items) && entry.items.length > 0;
+  // A pending request (chargeId) is also collected itemised: the desk's fee plus the prescribed medicines.
+  const itemised = Array.isArray(entry.items) && entry.items.length > 0;
   const body = {
     patient_id: entry.patientId ? Number(entry.patientId) : undefined,
     appointment_id: entry.appointmentId ? Number(entry.appointmentId) : undefined,

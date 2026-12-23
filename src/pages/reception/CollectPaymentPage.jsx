@@ -75,9 +75,10 @@ const lineProblem = line => {
 };
 
 /**
- * Collect a registration, consultation or treatment payment. Registration and
- * consultation bills can also carry medicines (qty × price, no GST), pre-filled
- * from the visit's prescription.
+ * Collect a registration, consultation or treatment payment. Every bill is
+ * itemised: the fee (editable by the desk, GST applies) plus medicines
+ * (qty × price, no GST), pre-filled from the doctor's prescription for the
+ * visit or the pending request.
  * Query: ?patientId=…&visitType=new|old|treatment&chargeId=…&doctorId=…&appointmentId=…
  */
 export default function CollectPaymentPage() {
@@ -93,6 +94,8 @@ export default function CollectPaymentPage() {
   const [upiMobile, setUpiMobile] = useState('');
   const [saving, setSaving] = useState(false);
   const [includeFee, setIncludeFee] = useState(true);
+  // null until the desk edits the fee; until then the requested amount is billed.
+  const [feeInput, setFeeInput] = useState(null);
   // null until the desk edits the medicines; until then the visit's prescription is shown.
   const [editedLines, setEditedLines] = useState(null);
   const [loadedRx, setLoadedRx] = useState(null);
@@ -102,16 +105,22 @@ export default function CollectPaymentPage() {
 
   const { data, loading, error, reload } = useAsync(async () => {
     if (!patientId) throw new Error('Choose a patient first: open the patient and use Collect payment.');
-    const [patient, doctors, appointments, charge, template, prescription] = await Promise.all([
+    const [patient, doctors, appointments, charge, template] = await Promise.all([
       patientService.get(patientId),
       doctorService.list().catch(() => []),
       appointmentService.listByPatient(patientId).catch(() => []),
       chargeId ? getCharge(chargeId) : Promise.resolve(null),
       getPrintTemplate(),
-      appointmentId && !chargeId ? prescriptionService.getByAppointment(appointmentId).catch(() => null) : Promise.resolve(null),
     ]);
-    if (chargeId && !charge) throw new Error('Treatment payment not found');
-    if (charge && charge.status === 'Paid') throw new Error('This treatment payment is already collected');
+    if (chargeId && !charge) throw new Error('Payment request not found');
+    if (charge && charge.status === 'Paid') throw new Error('This payment is already collected');
+    // The doctor's prescription for this bill: the one the server matched to the request, else the visit's.
+    const visitId = appointmentId || charge?.appointmentId;
+    const prescription = charge?.prescriptionId
+      ? await prescriptionService.get(charge.prescriptionId).catch(() => null)
+      : visitId
+        ? await prescriptionService.getByAppointment(visitId).catch(() => null)
+        : null;
     return { patient, doctors: doctors || [], appointments: appointments || [], charge, template, prescription };
   }, [patientId, chargeId, appointmentId]);
 
@@ -140,35 +149,30 @@ export default function CollectPaymentPage() {
   const registrationCharge = data?.charge?.treatment === 'Registration fee';
   const revisitCharge = data?.charge?.treatment === 'Visit fee';
   const visitType = registrationCharge ? 'new' : revisitCharge ? 'old' : visitTypeQuery;
-  const withMedicines = visitType !== 'treatment';
-  const fee =
+  // What the request asked for (or the default fee); the desk may bill a different amount.
+  const requestedFee =
     visitType === 'treatment'
       ? Number(data?.charge?.amount || 0)
       : visitType === 'new'
         ? Number(data?.charge?.amount || 500)
         : Number(data?.charge?.amount || 50);
-  const feeLabel = fallbackChargeType(visitType);
+  const feeText = feeInput ?? String(requestedFee);
+  const fee = Number(feeText) || 0;
+  const feeChanged = !!data?.charge && feeInput !== null && fee !== requestedFee;
+  const feeLabel = data?.charge?.treatment || fallbackChargeType(visitType);
 
-  const items = withMedicines
-    ? [
-        ...(includeFee ? [{ type: itemTypeOf(visitType), description: feeLabel, qty: 1, unitPrice: fee }] : []),
-        ...lines.map(l => ({
-          type: 'medicine',
-          medicineId: l.medicineId,
-          description: l.description.trim(),
-          qty: Number(l.qty) || 0,
-          unitPrice: Number(l.unitPrice) || 0,
-        })),
-      ]
-    : undefined;
+  const items = [
+    ...(includeFee ? [{ type: itemTypeOf(visitType), description: feeLabel, qty: 1, unitPrice: fee }] : []),
+    ...lines.map(l => ({
+      type: 'medicine',
+      medicineId: l.medicineId,
+      description: l.description.trim(),
+      qty: Number(l.qty) || 0,
+      unitPrice: Number(l.unitPrice) || 0,
+    })),
+  ];
 
-  const bill = buildBill({
-    visitType,
-    fee,
-    chargeType: visitType === 'treatment' ? data?.charge?.treatment || 'Treatment fee' : undefined,
-    gstRate: data?.template?.gstRate,
-    items,
-  });
+  const bill = buildBill({ visitType, fee, gstRate: data?.template?.gstRate, items });
 
   const updateLine = (key, patch) => setLines(ls => ls.map(l => (l.key === key ? { ...l, ...patch } : l)));
   const removeLine = key => setLines(ls => ls.filter(l => l.key !== key));
@@ -194,8 +198,7 @@ export default function CollectPaymentPage() {
   };
 
   const collect = async () => {
-    const needsDoctorFee = visitType === 'old' && (!withMedicines || includeFee);
-    if (needsDoctorFee && !selectedDoctor) {
+    if (visitType === 'old' && includeFee && !selectedDoctor) {
       toast.error('Select the doctor for the consultation fee');
       return;
     }
@@ -203,17 +206,20 @@ export default function CollectPaymentPage() {
       toast.error('Treatment payment not found');
       return;
     }
-    if (withMedicines) {
-      const bad = lines.find(lineProblem);
-      if (bad) {
-        setShowErrors(true);
-        toast.error(`Enter the quantity and price for ${bad.description.trim() || 'every medicine'}`);
-        return;
-      }
-      if (!items.length) {
-        toast.error(`Add the ${feeLabel.toLowerCase()} or a medicine`);
-        return;
-      }
+    if (includeFee && !(fee > 0)) {
+      setShowErrors(true);
+      toast.error(`Enter the ${feeLabel.toLowerCase()} amount, or untick it`);
+      return;
+    }
+    const bad = lines.find(lineProblem);
+    if (bad) {
+      setShowErrors(true);
+      toast.error(`Enter the quantity and price for ${bad.description.trim() || 'every medicine'}`);
+      return;
+    }
+    if (!items.length) {
+      toast.error(`Add the ${feeLabel.toLowerCase()} or a medicine`);
+      return;
     }
     if (!(bill.total > 0)) {
       toast.error('The amount to collect must be greater than 0');
@@ -279,22 +285,14 @@ export default function CollectPaymentPage() {
   const age = ageFromDOB(patient.dob);
   const pct = rate => `${(Number(rate || 0) * 100).toFixed(0)}%`;
 
-  const summaryRows = bill.items
-    ? [
-        { id: 'fees', field: 'Fees (GST applicable)', record: rupees(bill.taxable) },
-        { id: 'cgst', field: `CGST (${pct(bill.cgstRate)})`, record: rupees(bill.cgst) },
-        { id: 'sgst', field: `SGST (${pct(bill.sgstRate)})`, record: rupees(bill.sgst) },
-        { id: 'meds', field: 'Medicines (no GST)', record: rupees(bill.medicinesTotal) },
-        { id: 'total', field: 'Total amount', record: rupees(bill.total) },
-      ]
-    : [
-        { id: 'charge', field: 'Charge', record: bill.chargeType },
-        { id: 'fee', field: bill.chargeType, record: rupees(bill.fee) },
-        { id: 'cgst', field: `CGST (${pct(bill.cgstRate)})`, record: rupees(bill.cgst) },
-        { id: 'sgst', field: `SGST (${pct(bill.sgstRate)})`, record: rupees(bill.sgst) },
-        { id: 'gst', field: `GST (${pct(bill.gstRate)})`, record: rupees(bill.gst) },
-        { id: 'total', field: 'Total amount', record: rupees(bill.total) },
-      ];
+  const summaryRows = [
+    { id: 'fees', field: 'Fees (GST applicable)', record: rupees(bill.taxable) },
+    { id: 'cgst', field: `CGST (${pct(bill.cgstRate)})`, record: rupees(bill.cgst) },
+    { id: 'sgst', field: `SGST (${pct(bill.sgstRate)})`, record: rupees(bill.sgst) },
+    { id: 'meds', field: 'Medicines (no GST)', record: rupees(bill.medicinesTotal) },
+    { id: 'total', field: 'Total amount', record: rupees(bill.total) },
+  ];
+  const feeBad = showErrors && includeFee && !(fee > 0);
 
   return (
     <>
@@ -333,107 +331,123 @@ export default function CollectPaymentPage() {
             />
           ) : null}
 
-          {withMedicines ? (
-            <Card className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-ink-secondary">Bill items</p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" icon={ClipboardList} title="Load latest prescription" loading={loadingRx} onClick={loadLatestPrescription} />
-                  <Button size="sm" variant="soft" icon={Plus} title="Add medicine" onClick={() => setPickerOpen(true)} />
-                </div>
+          <Card className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-ink-secondary">Bill items</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" icon={ClipboardList} title="Load latest prescription" loading={loadingRx} onClick={loadLatestPrescription} />
+                <Button size="sm" variant="soft" icon={Plus} title="Add medicine" onClick={() => setPickerOpen(true)} />
               </div>
+            </div>
 
-              <label className="flex items-center justify-between gap-3 rounded-lg bg-surface-alt px-3 py-2 text-sm">
-                <span className="flex items-center gap-2">
-                  <input type="checkbox" className="size-4 accent-primary" checked={includeFee} onChange={e => setIncludeFee(e.target.checked)} />
-                  <span>
-                    <span className="font-medium">{feeLabel}</span>
-                    {visitType === 'old' && selectedDoctor ? <span className="text-ink-muted"> · {selectedDoctor.name}</span> : null}
-                    <span className="block text-xs text-ink-muted">GST {pct(bill.gstRate)} applies</span>
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-alt px-3 py-2 text-sm">
+              <label className="flex min-w-0 items-center gap-2">
+                <input type="checkbox" className="size-4 accent-primary" checked={includeFee} onChange={e => setIncludeFee(e.target.checked)} />
+                <span className="min-w-0">
+                  <span className="font-medium">{feeLabel}</span>
+                  {(visitType === 'old' || visitType === 'treatment') && selectedDoctor ? (
+                    <span className="text-ink-muted"> · {selectedDoctor.name}</span>
+                  ) : null}
+                  <span className="block text-xs text-ink-muted">
+                    GST {pct(bill.gstRate)} applies
+                    {feeChanged ? ` · Requested ${rupees(requestedFee)}` : ''}
                   </span>
                 </span>
-                <span className={includeFee ? 'font-semibold' : 'text-ink-muted line-through'}>{rupees(fee)}</span>
               </label>
+              <span className="flex w-32 shrink-0 items-center gap-1">
+                <span className={includeFee ? 'text-ink-secondary' : 'text-ink-muted'}>₹</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  aria-label={`${feeLabel} amount`}
+                  value={feeText}
+                  disabled={!includeFee}
+                  onChange={e => setFeeInput(e.target.value)}
+                  className={`${inputClass(feeBad)} text-right ${includeFee ? 'font-semibold' : 'line-through'}`}
+                />
+              </span>
+            </div>
 
-              {rxShown ? (
-                <p className="text-xs text-ink-muted">
-                  Medicines from the prescription of {formatDate(rxShown.date)}
-                  {rxShown.doctor?.name ? ` · ${rxShown.doctor.name}` : ''}. Set the quantity and check each price.
-                </p>
-              ) : appointmentId && editedLines === null ? (
-                <p className="text-xs text-ink-muted">No prescription was written for this visit.</p>
-              ) : null}
+            {rxShown ? (
+              <p className="text-xs text-ink-muted">
+                Medicines from the prescription of {formatDate(rxShown.date)}
+                {rxShown.doctor?.name ? ` · ${rxShown.doctor.name}` : ''}. Set the quantity and check each price.
+              </p>
+            ) : (appointmentId || data.charge) && editedLines === null ? (
+              <p className="text-xs text-ink-muted">The doctor has not written a prescription for this visit yet.</p>
+            ) : null}
 
-              {lines.length ? (
-                <div className="flex flex-col gap-2">
-                  <div className="hidden grid-cols-[1fr_4.5rem_6rem_5.5rem_2rem] gap-2 px-1 text-xs font-medium text-ink-muted sm:grid">
-                    <span>Medicine (no GST)</span>
-                    <span>Qty</span>
-                    <span>Price (₹)</span>
-                    <span className="text-right">Amount</span>
-                    <span />
-                  </div>
-                  {lines.map(line => {
-                    const qtyBad = showErrors && !(Number(line.qty) > 0);
-                    const priceBad = showErrors && !(Number(line.unitPrice) > 0);
-                    const amount = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
-                    const details = rxDetails(line);
-                    return (
-                      <div key={line.key} className="grid grid-cols-[1fr_4.5rem_6rem_5.5rem_2rem] items-center gap-2">
-                        <span className="flex min-w-0 items-center gap-2 text-sm">
-                          <Pill className="size-4 shrink-0 text-primary" />
-                          <span className="flex min-w-0 flex-col">
-                            <span className="truncate" title={line.description}>
-                              {line.description}
-                            </span>
-                            {details ? (
-                              <span className="truncate text-xs text-ink-muted" title={details}>
-                                {details}
-                              </span>
-                            ) : null}
-                          </span>
-                        </span>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          inputMode="numeric"
-                          aria-label={`Quantity of ${line.description}`}
-                          value={line.qty}
-                          onChange={e => updateLine(line.key, { qty: e.target.value })}
-                          className={inputClass(qtyBad)}
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          inputMode="decimal"
-                          aria-label={`Price of ${line.description}`}
-                          placeholder="Price"
-                          value={line.unitPrice}
-                          onChange={e => updateLine(line.key, { unitPrice: e.target.value })}
-                          className={inputClass(priceBad)}
-                        />
-                        <span className="text-right text-sm font-medium">{rupees(amount)}</span>
-                        <button
-                          type="button"
-                          onClick={() => removeLine(line.key)}
-                          aria-label={`Remove ${line.description}`}
-                          className="flex size-8 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-light hover:text-danger">
-                          <Trash2 className="size-4" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                  {lines.some(l => !l.unitPrice) ? (
-                    <p className="text-xs text-warning">Medicines without a catalogue price need a price before collecting.</p>
-                  ) : null}
+            {lines.length ? (
+              <div className="flex flex-col gap-2">
+                <div className="hidden grid-cols-[1fr_4.5rem_6rem_5.5rem_2rem] gap-2 px-1 text-xs font-medium text-ink-muted sm:grid">
+                  <span>Medicine (no GST)</span>
+                  <span>Qty</span>
+                  <span>Price (₹)</span>
+                  <span className="text-right">Amount</span>
+                  <span />
                 </div>
-              ) : (
-                <p className="text-sm text-ink-muted">No medicines on this bill. Use Add medicine or Load latest prescription.</p>
-              )}
-            </Card>
-          ) : null}
+                {lines.map(line => {
+                  const qtyBad = showErrors && !(Number(line.qty) > 0);
+                  const priceBad = showErrors && !(Number(line.unitPrice) > 0);
+                  const amount = (Number(line.qty) || 0) * (Number(line.unitPrice) || 0);
+                  const details = rxDetails(line);
+                  return (
+                    <div key={line.key} className="grid grid-cols-[1fr_4.5rem_6rem_5.5rem_2rem] items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-2 text-sm">
+                        <Pill className="size-4 shrink-0 text-primary" />
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate" title={line.description}>
+                            {line.description}
+                          </span>
+                          {details ? (
+                            <span className="truncate text-xs text-ink-muted" title={details}>
+                              {details}
+                            </span>
+                          ) : null}
+                        </span>
+                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        inputMode="numeric"
+                        aria-label={`Quantity of ${line.description}`}
+                        value={line.qty}
+                        onChange={e => updateLine(line.key, { qty: e.target.value })}
+                        className={inputClass(qtyBad)}
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        aria-label={`Price of ${line.description}`}
+                        placeholder="Price"
+                        value={line.unitPrice}
+                        onChange={e => updateLine(line.key, { unitPrice: e.target.value })}
+                        className={inputClass(priceBad)}
+                      />
+                      <span className="text-right text-sm font-medium">{rupees(amount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeLine(line.key)}
+                        aria-label={`Remove ${line.description}`}
+                        className="flex size-8 items-center justify-center rounded-lg text-ink-muted hover:bg-danger-light hover:text-danger">
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+                {lines.some(l => !l.unitPrice) ? (
+                  <p className="text-xs text-warning">Medicines without a catalogue price need a price before collecting.</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-sm text-ink-muted">No medicines on this bill. Use Add medicine or Load latest prescription.</p>
+            )}
+          </Card>
 
           <RecordTable columns={FIELD_COLUMNS} rows={summaryRows} />
 
@@ -459,7 +473,7 @@ export default function CollectPaymentPage() {
         </section>
       </div>
 
-      {withMedicines ? <MedicinePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={addMedicine} showPrice /> : null}
+      <MedicinePicker open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={addMedicine} showPrice />
     </>
   );
 }

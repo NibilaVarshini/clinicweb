@@ -20,6 +20,11 @@ export const chargeFromApi = row => ({
   createdBy: row.created_by_name || '',
   createdAt: row.created_at,
   paidAt: row.paid_at,
+  appointmentId: row.appointment_id ? String(row.appointment_id) : null,
+  // The doctor's prescription to bill with this request (its visit's, or the latest since it was raised).
+  prescriptionId: row.prescription_id ? String(row.prescription_id) : null,
+  prescriptionItemCount: Number(row.prescription_item_count || 0),
+  prescriptionEstimate: Number(row.prescription_estimate || 0),
 });
 
 /** Charges with the API's pending stats. `params`: patient_id, doctor_id, status, page, limit. */
@@ -52,7 +57,7 @@ export async function getCharge(id) {
   }
 }
 
-/** { patientId, doctorId?, treatment, amount, note? } */
+/** { patientId, doctorId?, appointmentId?, treatment, amount, note? } */
 export async function createCharge(entry) {
   const amount = Math.round(Number(entry.amount || 0) * 100) / 100;
   if (!(amount > 0)) throw new Error('Enter a valid payment amount');
@@ -61,6 +66,7 @@ export async function createCharge(entry) {
   const body = {
     patient_id: Number(entry.patientId),
     doctor_id: entry.doctorId ? Number(entry.doctorId) : null,
+    appointment_id: entry.appointmentId ? Number(entry.appointmentId) : null,
     treatment,
     amount,
     note: entry.note || null,

@@ -5,6 +5,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import { CalendarPlus, Clock, IndianRupee } from 'lucide-react';
 import { Button, Card, DateInput, ErrorState, Field, InfoRow, PageHeader, SectionHeader, Select, Spinner, Tabs, TextField } from '../../components/ui';
 import TimeSlotSelector from '../../components/TimeSlotSelector';
+import PatientSearchField from '../../components/PatientSearchField';
 import useAuth from '../../hooks/useAuth';
 import useAsync from '../../hooks/useAsync';
 import useToast from '../../hooks/useToast';
@@ -55,14 +56,17 @@ export default function AppointmentFormPage() {
   const [slots, setSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsVersion, setSlotsVersion] = useState(0);
+  // undefined until the desk picks or clears a patient; until then the ?patientId= one is used.
+  const [pickedPatient, setPickedPatient] = useState(undefined);
+  const preselectId = isPatient ? null : params.get('patientId');
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [patients, doctors] = await Promise.all([isPatient ? Promise.resolve([]) : patientService.list(), doctorService.list()]);
-    return {
-      patients: [...patients].sort((a, b) => a.name.localeCompare(b.name)),
-      doctors: doctors.filter(d => d.status === 'active'),
-    };
-  }, [user.id]);
+    const [preselected, doctors] = await Promise.all([
+      preselectId ? patientService.get(preselectId).catch(() => null) : Promise.resolve(null),
+      doctorService.list(),
+    ]);
+    return { preselected, doctors: doctors.filter(d => d.status === 'active') };
+  }, [user.id, preselectId]);
 
   const {
     control,
@@ -76,7 +80,7 @@ export default function AppointmentFormPage() {
   } = useForm({
     resolver: yupResolver(isPatient ? patientAppointmentSchema : appointmentSchema),
     defaultValues: {
-      patientId: isPatient ? undefined : params.get('patientId') || '',
+      patientId: isPatient ? undefined : preselectId || '',
       doctorId: params.get('doctorId') || '',
       date: '',
       time: '',
@@ -87,15 +91,15 @@ export default function AppointmentFormPage() {
   const doctorId = useWatch({ control, name: 'doctorId' });
   const date = useWatch({ control, name: 'date' });
   const time = useWatch({ control, name: 'time' });
-  const patientId = useWatch({ control, name: 'patientId' });
   const doctor = useMemo(
     () => (data && doctorId ? data.doctors.find(d => String(d.id) === String(doctorId)) : undefined),
     [data, doctorId],
   );
-  const selectedPatient = useMemo(
-    () => (data?.patients && patientId ? data.patients.find(p => String(p.id) === String(patientId)) || null : null),
-    [data, patientId],
-  );
+  const selectedPatient = pickedPatient === undefined ? data?.preselected || null : pickedPatient;
+  const pickPatient = patient => {
+    setPickedPatient(patient);
+    setValue('patientId', patient ? String(patient.id) : '', { shouldValidate: !!patient });
+  };
 
   useEffect(() => {
     if (!canCollect || !selectedPatient?.id) {
@@ -218,6 +222,7 @@ export default function AppointmentFormPage() {
       charge = await createCharge({
         patientId: patient.id,
         doctorId: bookedDoctorId,
+        appointmentId: appointment.id,
         treatment: due.treatment,
         amount: due.fee,
         note: `${due.treatment} pending until the bill is collected`,
@@ -266,8 +271,7 @@ export default function AppointmentFormPage() {
         reason: values.reason,
         walkIn: true,
       });
-      const patient = data.patients.find(p => String(p.id) === String(values.patientId));
-      await finishBooking(appointment, values, patient);
+      await finishBooking(appointment, values, selectedPatient);
     } catch (e) {
       setFormError(e.message || 'Could not book the appointment');
       setSubmitting(false);
@@ -293,15 +297,13 @@ export default function AppointmentFormPage() {
         time: v.time,
         reason: v.reason,
       });
-      const patient = isPatient ? null : data.patients.find(p => String(p.id) === String(v.patientId));
-      await finishBooking(appointment, v, patient);
+      await finishBooking(appointment, v, isPatient ? null : selectedPatient);
     } catch (e) {
       setFormError(e.message || 'Could not book the appointment');
       setSubmitting(false);
     }
   };
 
-  const patientOptions = data.patients.map(p => ({ label: `${p.name} · ${p.patientCode} · ${p.phone}`, value: p.id }));
   const doctorOptions = data.doctors.map(d => ({
     label: `${d.name} — ${d.specialization}`,
     value: d.id,
@@ -335,13 +337,12 @@ export default function AppointmentFormPage() {
             <SectionHeader title={isPatient ? 'Doctor' : 'Who'} />
             <div className="grid gap-4 sm:grid-cols-2">
               {isPatient ? null : (
-                <Select
+                <PatientSearchField
                   label="Patient"
-                  value={patientId ?? ''}
-                  options={patientOptions}
-                  onValueChange={v => setValue('patientId', v, { shouldValidate: true })}
-                  placeholder="Select patient"
+                  value={selectedPatient}
+                  onChange={pickPatient}
                   error={errors.patientId?.message}
+                  newPatientHref={paths.patientNew}
                 />
               )}
               <Select
